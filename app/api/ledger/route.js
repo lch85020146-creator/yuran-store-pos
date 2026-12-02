@@ -7,7 +7,10 @@ let schemaReady = false;
 async function ensureSchema() {
   if (schemaReady) return;
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP');
+  await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP');
+  await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_amount NUMERIC DEFAULT 0');
   await query('ALTER TABLE expenses ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP');
+  await query('ALTER TABLE expenses ADD COLUMN IF NOT EXISTS amount NUMERIC DEFAULT 0');
   schemaReady = true;
 }
 
@@ -25,11 +28,11 @@ export async function GET(req) {
     dateFormat = 'IYYY-IW';
   }
 
-  // 상태값(status) 제한을 없애고 모든 주문이 집계되도록 수정
+  // 타입 충돌 및 데이터 누락을 방지하도록 깔끔하게 정리된 쿼리
   const salesQuery = `
     SELECT period_key, SUM(total_amount) as total_sales, COUNT(*) as order_count 
     FROM (
-      SELECT total_amount, TO_CHAR(COALESCE(paid_at, created_at, NOW()), '${dateFormat}') as period_key 
+      SELECT total_amount, TO_CHAR(COALESCE(paid_at, created_at, CURRENT_TIMESTAMP), '${dateFormat}') as period_key 
       FROM orders
     ) sub 
     GROUP BY period_key 
@@ -39,7 +42,7 @@ export async function GET(req) {
   const expensesQuery = `
     SELECT period_key, SUM(amount) as total_expenses 
     FROM (
-      SELECT amount, TO_CHAR(COALESCE(paid_at, date, NOW()), '${dateFormat}') as period_key 
+      SELECT amount, TO_CHAR(COALESCE(paid_at, CURRENT_TIMESTAMP), '${dateFormat}') as period_key 
       FROM expenses
     ) sub 
     GROUP BY period_key 
