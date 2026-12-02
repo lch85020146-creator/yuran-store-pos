@@ -30,7 +30,6 @@ export default function LedgerPage() {
   var sedit = useState(null); var editId = sedit[0], setEditId = sedit[1];
 
   var fileRef = useRef(null);
-
   var reqSeq = useRef(0);
 
   function load(p) {
@@ -42,7 +41,7 @@ export default function LedgerPage() {
         return r.json();
       })
       .then(function (d) {
-        if (seq !== reqSeq.current) return; // 오래된 응답 무시 (탭 빠르게 전환 시)
+        if (seq !== reqSeq.current) return;
         setLoadErr(false);
         setSalesData(d.sales || []);
         setExpSummary(d.expensesSummary || []);
@@ -183,6 +182,27 @@ export default function LedgerPage() {
     });
   }
 
+  function handleResetLedger() {
+    if (busy) return;
+    if (!window.confirm('정말 장부를 초기화하시겠습니까?\n매출, 지출, 하루 마감 내역이 모두 삭제되며 복구할 수 없습니다.\n(등록된 메뉴와 테이블 설정은 그대로 유지됩니다)')) return;
+    if (!window.confirm('마지막 확인: 모든 장부 기록을 0원으로 초기화합니다. 진행할까요?')) return;
+    setBusy(true);
+    fetch('/api/ledger/reset', {
+      method: 'POST', credentials: 'same-origin'
+    }).then(function (r) {
+      if (!r.ok) throw new Error('fail');
+      return r.json();
+    }).then(function () {
+      setDesc(''); setAmount(''); setCategory('식자재'); setSpentAt(''); setEditId(null);
+      alert('장부 초기화가 완료되었습니다.');
+      return load();
+    }).catch(function () {
+      alert('장부 초기화 실패');
+    }).then(function () {
+      setBusy(false);
+    });
+  }
+
   var maxVal = 1000;
   for (var o = 0; o < labels.length; o++) {
     var sv = salesMap[labels[o]] || 0;
@@ -190,13 +210,15 @@ export default function LedgerPage() {
     if (sv > maxVal) maxVal = sv;
     if (ev > maxVal) maxVal = ev;
   }
+
   return (
     <div className="page">
-      <div className="row between">
+      <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
         <h2 style={{ margin: '4px 0' }}>경영 장부</h2>
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <Btn className="green mr" style={{ padding: '8px 16px', fontWeight: 'bold' }} onTap={handleDailyClose}>{busy ? '처리 중...' : '[하루 마감]'}</Btn>
-          <PortLink href="/hall" style={{ color: '#93c5fd', marginRight: 16, textDecoration: 'none' }}>홀 화면</PortLink>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <Btn className="green" style={{ padding: '8px 14px', fontWeight: 'bold' }} onTap={handleDailyClose}>{busy ? '처리 중...' : '[하루 마감]'}</Btn>
+          <Btn className="gray" style={{ padding: '8px 14px', fontWeight: 'bold', background: '#991b1b', color: '#fff' }} onTap={handleResetLedger}>[장부 리셋]</Btn>
+          <PortLink href="/hall" style={{ color: '#93c5fd', marginLeft: 8, marginRight: 8, textDecoration: 'none' }}>홀 화면</PortLink>
           <PortLink href="/kitchen" style={{ color: '#93c5fd', textDecoration: 'none' }}>주방 화면</PortLink>
         </div>
       </div>
@@ -224,6 +246,7 @@ export default function LedgerPage() {
           <div className="big" style={{ fontSize: 24, color: netProfit >= 0 ? '#10b981' : '#ef4444', marginTop: 4 }}>{won(netProfit)}</div>
         </div>
       </div>
+
       <div className="card mt">
         <div className="big">매출 vs 지출 비교 그래프</div>
         {labels.length === 0 ? (
@@ -257,8 +280,6 @@ export default function LedgerPage() {
           </div>
         )}
       </div>
-
-
 
       <div className="card mt">
         <div className="big">기간별 손익</div>
