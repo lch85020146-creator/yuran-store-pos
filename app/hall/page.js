@@ -66,7 +66,4 @@ function FloorMap({ tables, itemsOf, sumOf, groupLabel, masterOf, editing, layou
   return (
     <div ref={mapRef} style={{
       position: 'relative', width: '100%', height: '240px', marginTop: 8,
-      background: '#f8fafc', border: editing ? '2px dashed #f59e0b' : '1px solid #cbd5e1',
-      borderRadius: 8, overflow: 'hidden', touchAction: editing ? 'none' : 'auto', boxSizing: 'border-box'
-    }}>
-      {bg ? <img src={bg
+      background: '#f8fafc', border: editing ? '2px dashed #f59
