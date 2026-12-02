@@ -25,13 +25,13 @@ export async function GET(req) {
     dateFormat = 'IYYY-IW';
   }
 
-  // 서브쿼리를 사용하여 PostgreSQL GROUP BY 에러를 완벽히 해결
+  // 대소문자/상태값 차이로 조회 안 되는 문제를 막기 위해 LOWER() 처리 및 다양한 상태 허용
   const salesQuery = `
     SELECT period_key, SUM(total_amount) as total_sales, COUNT(*) as order_count 
     FROM (
       SELECT total_amount, TO_CHAR(COALESCE(paid_at, created_at), '${dateFormat}') as period_key 
       FROM orders 
-      WHERE status = 'paid'
+      WHERE LOWER(status) IN ('paid', 'completed', 'complete', '결제완료')
     ) sub 
     GROUP BY period_key 
     ORDER BY period_key DESC
