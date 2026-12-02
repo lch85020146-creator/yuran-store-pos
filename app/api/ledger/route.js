@@ -9,6 +9,8 @@ async function ensureSchema() {
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP');
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP');
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_amount NUMERIC DEFAULT 0');
+  await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS total NUMERIC DEFAULT 0');
+  await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS price NUMERIC DEFAULT 0');
   await query('ALTER TABLE expenses ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP');
   await query('ALTER TABLE expenses ADD COLUMN IF NOT EXISTS amount NUMERIC DEFAULT 0');
   schemaReady = true;
@@ -28,11 +30,11 @@ export async function GET(req) {
     dateFormat = 'IYYY-IW';
   }
 
-  // 타입 충돌 및 데이터 누락을 방지하도록 깔끔하게 정리된 쿼리
+  // 어떤 컬럼명(total_amount, total, price)으로 저장되었든 찾아내서 합산
   const salesQuery = `
-    SELECT period_key, SUM(total_amount) as total_sales, COUNT(*) as order_count 
+    SELECT period_key, SUM(COALESCE(total_amount, total, price, 0)) as total_sales, COUNT(*) as order_count 
     FROM (
-      SELECT total_amount, TO_CHAR(COALESCE(paid_at, created_at, CURRENT_TIMESTAMP), '${dateFormat}') as period_key 
+      SELECT total_amount, total, price, TO_CHAR(COALESCE(paid_at, created_at, CURRENT_TIMESTAMP), '${dateFormat}') as period_key 
       FROM orders
     ) sub 
     GROUP BY period_key 
