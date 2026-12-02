@@ -40,7 +40,6 @@ function indexOf(arr, v) {
 const defaultPos = (i) => ({ x: 12 + (i % 5) * 19, y: 16 + Math.floor(i / 5) * 24 });
 const clampPct = (n) => Math.max(0, Math.min(100, n));
 
-// 사진을 가로·세로 최대 1280px JPEG(base64)로 줄여서 업로드 용량을 줄임
 async function photoToBase64(file) {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
@@ -52,7 +51,7 @@ async function photoToBase64(file) {
   return { url, base64: url.split(',')[1] };
 }
 
-function FloorMap({ tables, itemsOf, sumOf, editing, layout, setLayout, bg, onTap, activeId, picked, mergeMode }) {
+function FloorMap({ tables, itemsOf, sumOf, groupLabel, masterOf, editing, layout, setLayout, bg, onTap, activeId, picked, mergeMode }) {
   const mapRef = useRef(null);
   const dragId = useRef(null);
 
@@ -74,12 +73,39 @@ function FloorMap({ tables, itemsOf, sumOf, editing, layout, setLayout, bg, onTa
       {tables.map((t, i) => {
         const pos = editing ? (layout[t.id] ?? defaultPos(i)) : (t.x != null && t.y != null ? { x: t.x, y: t.y } : null);
         if (!pos) return null;
-        const list = itemsOf(t.id);
+        const m = masterOf(t);
+        const isChild = m.id !== t.id;
+        const label = groupLabel(t);
+        const isMergedMaster = !isChild && label !== t.name;
+        const list = itemsOf(m.id);
         const occupied = list.length > 0;
-        const sel = picked.includes(t.id) || (!mergeMode && activeId === t.id);
+        const sel = mergeMode ? picked.includes(t.id) : (activeId === m.id);
+
+        let bgColor = '#ffffff';
+        let textColor = '#1e293b';
+        let borderStyle = '1px solid #cbd5e1';
+        let subText = '빈 테이블';
+
+        if (isChild) {
+          bgColor = '#f1f5f9';
+          textColor = '#64748b';
+          borderStyle = '1px dashed #94a3b8';
+          subText = m.name + '번 합석';
+        } else if (occupied) {
+          bgColor = '#d97706';
+          textColor = '#ffffff';
+          borderStyle = 'none';
+          subText = won(sumOf(list));
+        } else if (isMergedMaster) {
+          bgColor = '#eef2ff';
+          textColor = '#1e3a8a';
+          borderStyle = '2px solid #6366f1';
+          subText = '합석 (빈석)';
+        }
+
         return (
           <div key={t.id}
-            className={'tbl' + (occupied ? ' occ' : '') + (sel ? ' sel' : '')}
+            className={'tbl' + (!isChild && occupied ? ' occ' : '') + (sel ? ' sel' : '')}
             onPointerDown={editing ? (e) => { e.currentTarget.setPointerCapture(e.pointerId); dragId.current = t.id; } : undefined}
             onPointerMove={editing ? (e) => move(e, t.id) : undefined}
             onPointerUp={editing ? () => { dragId.current = null; } : undefined}
@@ -87,15 +113,15 @@ function FloorMap({ tables, itemsOf, sumOf, editing, layout, setLayout, bg, onTa
             onClick={editing ? undefined : () => onTap(t)}
             style={{
               position: 'absolute', left: pos.x + '%', top: pos.y + '%', transform: 'translate(-50%, -50%)',
-              width: 76, height: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              margin: 0, color: occupied ? '#fff' : '#1e293b', background: occupied ? '#d97706' : '#ffffff',
-              border: occupied ? 'none' : '1px solid #cbd5e1',
+              width: 78, height: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+              margin: 0, color: textColor, background: bgColor,
+              border: sel ? '2px solid #2563eb' : borderStyle,
               borderRadius: 8, userSelect: 'none', touchAction: editing ? 'none' : 'manipulation',
               cursor: editing ? 'grab' : 'pointer', zIndex: dragId.current === t.id ? 5 : 1,
               boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
             }}>
-            <div style={{ fontSize: 15, fontWeight: 'bold' }}>{t.name}</div>
-            <div style={{ fontSize: 11, opacity: 0.9 }}>{occupied ? won(sumOf(list)) : '빈 테이블'}</div>
+            <div style={{ fontSize: label.length > 4 ? 13 : 15, fontWeight: 'bold' }}>{label}</div>
+            <div style={{ fontSize: 11, opacity: 0.9 }}>{subText}</div>
           </div>
         );
       })}
@@ -136,7 +162,6 @@ export default function HallPage() {
     return api('/api/menus').then(function (d) { setMenus(d.menus || []); });
   }
 
-  // 2.5초 폴링: 주방 완료 처리·다른 기기의 주문 변경이 홀 화면에 반영됨
   useEffect(function () {
     var alive = true;
     var timer = null;
@@ -175,6 +200,34 @@ export default function HallPage() {
   function tableById(id) {
     for (var i = 0; i < tables.length; i++) if (tables[i].id === id) return tables[i];
     return null;
+  }
+
+  function masterOf(t) {
+    if (!t) return null;
+    if (t.merged_to) {
+      var m = tableById(t.merged_to);
+      if (m) return m;
+    }
+    return t;
+  }
+
+  function childrenOf(masterId) {
+    var out = [];
+    for (var i = 0; i < tables.length; i++) {
+      if (tables[i].merged_to === masterId) out.push(tables[i]);
+    }
+    return out;
+  }
+
+  function groupLabel(t) {
+    if (!t) return '';
+    var m = masterOf(t);
+    var kids = childrenOf(m.id);
+    if (!kids.length) return t.name;
+    if (t.id !== m.id) return t.name;
+    var names = [m.name];
+    for (var i = 0; i < kids.length; i++) names.push(kids[i].name);
+    return names.join('+');
   }
 
   // ---- 테이블 추가/삭제 ----
@@ -246,11 +299,11 @@ export default function HallPage() {
       }
       return;
     }
-    setActiveId(t.id);
+    var target = masterOf(t);
+    setActiveId(target.id);
     setCart([]);
   }
 
-  // ---- 개별 주문 항목 취소 ----
   function cancelOrderItem(itemId) {
     if (!window.confirm('이 메뉴를 취소하시겠습니까?')) return;
     run(function () {
@@ -267,24 +320,22 @@ export default function HallPage() {
 
   function doMerge() {
     if (picked.length < 2) { alert('합석할 테이블을 2개 이상 선택하세요.'); return; }
-    var toId = picked[0];
-    for (var i = 0; i < picked.length; i++) {
-      if (itemsOf(picked[i]).length > 0) { toId = picked[i]; break; }
-    }
-    var froms = [];
-    for (var k = 0; k < picked.length; k++) {
-      if (picked[k] !== toId && itemsOf(picked[k]).length > 0) froms.push(picked[k]);
-    }
-    if (!froms.length) { alert('합칠 주문이 없습니다. 주문이 있는 테이블을 포함하세요.'); return; }
     run(function () {
-      var p = Promise.resolve();
-      froms.forEach(function (fromId) {
-        p = p.then(function () { return api('/api/tables/merge', 'POST', { fromId: fromId, toId: toId }); });
+      return api('/api/tables/merge', 'POST', { tableIds: picked }).then(function (d) {
+        setPicked([]);
+        setMergeMode(false);
+        setActiveId(d.masterId || picked[0]);
+        setCart([]);
       });
-      return p.then(function () {
-        setPicked([]); setMergeMode(false); setActiveId(toId); setCart([]);
-      });
-    }, function () { return '합석 실패'; });
+    }, function (e) { return e.message || '합석 실패'; });
+  }
+
+  function doUnmerge() {
+    if (!active) return;
+    if (!window.confirm(groupLabel(active) + ' 합석을 해제할까요? (기존 주문은 ' + active.name + '번 테이블에 남습니다)')) return;
+    run(function () {
+      return api('/api/tables/unmerge', 'POST', { tableId: active.id });
+    }, function () { return '합석 해제 실패'; });
   }
 
   // ---- 분리 ----
@@ -348,7 +399,8 @@ export default function HallPage() {
     var list = itemsOf(activeId);
     if (!t || !list.length) return;
     var total = sumOf(list);
-    if (!window.confirm(t.name + ' ' + won(total) + ' ' + (method === 'card' ? '카드' : '현금') + ' 결제할까요?')) return;
+    var title = groupLabel(t);
+    if (!window.confirm(title + ' ' + won(total) + ' ' + (method === 'card' ? '카드' : '현금') + ' 결제할까요?')) return;
     run(function () {
       return api('/api/tables/' + activeId + '/settle', 'POST', { method: method }).then(function () {
         setCart([]); setActiveId(null);
@@ -402,7 +454,9 @@ export default function HallPage() {
     setAiBusy(false);
   };
 
-  var active = activeId === null ? null : tableById(activeId);
+  var rawActive = activeId === null ? null : tableById(activeId);
+  var active = rawActive ? masterOf(rawActive) : null;
+  var activeChildren = active ? childrenOf(active.id) : [];
   var activeItems = active ? itemsOf(active.id) : [];
   var cartTotal = sumOf(cart);
 
@@ -449,29 +503,45 @@ export default function HallPage() {
                 )}
               </div>
             </div>
-            <FloorMap tables={tables} itemsOf={itemsOf} sumOf={sumOf} editing={editing} layout={layout}
-              setLayout={setLayout} bg={bg} onTap={handleTableTap} activeId={activeId} picked={picked} mergeMode={mergeMode} />
+            <FloorMap tables={tables} itemsOf={itemsOf} sumOf={sumOf} groupLabel={groupLabel} masterOf={masterOf}
+              editing={editing} layout={layout} setLayout={setLayout} bg={bg} onTap={handleTableTap}
+              activeId={active ? active.id : null} picked={picked} mergeMode={mergeMode} />
             {!editing && !tables.some((t) => t.x != null && t.y != null)
               ? <p className="muted" style={{ marginBottom: 0 }}>배치된 테이블이 없습니다. 사진으로 자동 배치하거나 편집 모드에서 직접 배치하세요.</p> : null}
           </div>
 
           <div className="row mt">
             {tables.map(function (t) {
-              var list = itemsOf(t.id);
+              var m = masterOf(t);
+              var isChild = m.id !== t.id;
+              var label = groupLabel(t);
+              var isMergedMaster = !isChild && label !== t.name;
+              var list = itemsOf(m.id);
               var occupied = list.length > 0;
               var isPicked = indexOf(picked, t.id) > -1;
-              var isActive = !mergeMode && activeId === t.id;
+              var isActive = !mergeMode && active && active.id === m.id;
               var p = tap(function () { handleTableTap(t); });
               var d = tap(function () { deleteTable(t); });
-              var cls = 'tbl' + (occupied ? ' occ' : '') + (isPicked || isActive ? ' sel' : '');
+              var cls = 'tbl' + (!isChild && occupied ? ' occ' : '') + (isPicked || isActive ? ' sel' : '');
+              var customStyle = { width: 114, height: 84, fontSize: label.length > 4 ? 15 : 18 };
+              if (isChild) {
+                customStyle.background = '#e2e8f0';
+                customStyle.color = '#475569';
+                customStyle.border = '2px dashed #94a3b8';
+              } else if (!occupied && isMergedMaster) {
+                customStyle.background = '#4f46e5';
+                customStyle.color = '#ffffff';
+              }
               return (
                 <div key={t.id} style={{ position: 'relative', display: 'inline-block' }}>
-                  <button className={cls} style={{ width: 110, height: 84, fontSize: 18 }}
+                  <button className={cls} style={customStyle}
                     onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}>
-                    <div>{t.name}</div>
-                    <div style={{ fontSize: 13 }}>{occupied ? won(sumOf(list)) : '빈 테이블'}</div>
+                    <div>{label}</div>
+                    <div style={{ fontSize: 12 }}>
+                      {isChild ? ('→ ' + m.name + '번 합석') : (occupied ? won(sumOf(list)) : (isMergedMaster ? '합석 (빈석)' : '빈 테이블'))}
+                    </div>
                   </button>
-                  {!occupied && !mergeMode ? (
+                  {!occupied && !mergeMode && !isChild && !isMergedMaster ? (
                     <span onTouchEnd={d.onTouchEnd} onMouseUp={d.onMouseUp}
                       style={{ position: 'absolute', top: 2, right: 10, padding: '2px 6px', color: '#e5e7eb', fontSize: 16, cursor: 'pointer' }}>×</span>
                   ) : null}
@@ -483,9 +553,19 @@ export default function HallPage() {
 
           {active ? (
             <div className="card mt" style={{ marginRight: 0 }}>
-              <div className="row between">
-                <div className="big">{active.name} 테이블</div>
+              <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <div className="big" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span>{groupLabel(active)} 테이블</span>
+                  {activeChildren.length > 0 ? (
+                    <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 999, background: '#eef2ff', color: '#4338ca', fontWeight: 600 }}>
+                      {activeChildren.length + 1}테이블 합석
+                    </span>
+                  ) : null}
+                </div>
                 <div>
+                  {activeChildren.length > 0 ? (
+                    <Btn className="red mr" onTap={doUnmerge}>합석 해제</Btn>
+                  ) : null}
                   <Btn className="gray mr" onTap={openSplit}>분리</Btn>
                   <Btn className="gray" onTap={function () { setActiveId(null); setCart([]); }}>닫기</Btn>
                 </div>
@@ -566,7 +646,7 @@ export default function HallPage() {
           <div className="card" style={{ marginRight: 0, position: 'sticky', top: 12 }}>
             <div className="big" style={{ marginBottom: 8 }}>전체 메뉴</div>
             <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-              {active ? active.name + ' 테이블에 담을 메뉴를 터치하세요' : '테이블을 먼저 선택하세요'}
+              {active ? groupLabel(active) + ' 테이블에 담을 메뉴를 터치하세요' : '테이블을 먼저 선택하세요'}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}>
               {menus.map(function (m) {
@@ -619,7 +699,7 @@ export default function HallPage() {
       {splitOpen && active ? (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
           <div className="card" style={{ maxWidth: 480, margin: '40px auto', padding: 16 }}>
-            <div className="big">{active.name} 분리</div>
+            <div className="big">{groupLabel(active)} 분리</div>
             <div className="mt muted">이동할 항목</div>
             {activeItems.map(function (it) {
               var on = indexOf(splitItems, it.id) > -1;
@@ -633,10 +713,10 @@ export default function HallPage() {
             })}
             <div className="mt muted">이동할 테이블</div>
             <div className="row mt">
-              {tables.filter(function (t) { return t.id !== active.id; }).map(function (t) {
+              {tables.filter(function (t) { return t.id !== active.id && !t.merged_to; }).map(function (t) {
                 return (
                   <Btn key={t.id} className={splitTo === t.id ? 'green mr' : 'gray mr'} style={{ marginBottom: 8 }}
-                    onTap={function () { setSplitTo(t.id); }}>{t.name}</Btn>
+                    onTap={function () { setSplitTo(t.id); }}>{groupLabel(t)}</Btn>
                 );
               })}
             </div>

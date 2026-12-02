@@ -12,15 +12,16 @@ export async function POST(req, ctx) {
   var open = await query("SELECT id FROM orders WHERE table_id = $1 AND status = 'open' LIMIT 1", [tableId]);
   if (!open.length) {
     await query("UPDATE tables SET status = 'empty' WHERE id = $1", [tableId]);
+    try { await query("UPDATE tables SET merged_to = NULL, status = 'empty' WHERE merged_to = $1", [tableId]); } catch (e) {}
     return NextResponse.json({ ok: true });
   }
   var orderId = open[0].id;
 
   if (method === 'clear') {
-    // 결제 처리 없이 주문 항목 및 주문을 삭제하고 테이블을 비움
     await query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
     await query('DELETE FROM orders WHERE id = $1', [orderId]);
     await query("UPDATE tables SET status = 'empty' WHERE id = $1", [tableId]);
+    try { await query("UPDATE tables SET merged_to = NULL, status = 'empty' WHERE merged_to = $1", [tableId]); } catch (e) {}
     return NextResponse.json({ ok: true, cleared: true });
   }
 
@@ -34,6 +35,6 @@ export async function POST(req, ctx) {
   );
   await query("UPDATE order_items SET status = 'done' WHERE order_id = $1", [orderId]);
   await query("UPDATE tables SET status = 'empty' WHERE id = $1", [tableId]);
+  try { await query("UPDATE tables SET merged_to = NULL, status = 'empty' WHERE merged_to = $1", [tableId]); } catch (e) {}
   return NextResponse.json({ ok: true, orderId: orderId, total: total, method: payMethod });
 }
-
