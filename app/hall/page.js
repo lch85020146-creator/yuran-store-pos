@@ -443,7 +443,7 @@ export default function HallPage() {
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <PortLink href="/kitchen" style={{ color: '#2563eb', marginRight: 16, textDecoration: 'none', fontWeight: '500' }}>주방 화면</PortLink>
           <PortLink href="/ledger" style={{ color: '#2563eb', marginRight: 16, textDecoration: 'none', fontWeight: '500' }}>장부</PortLink>
-          <Btn className="red" style={{ padding: '6px 12px', fontSize: '14px' }} onTap={() => { setResetModalOpen(true); setResetInput(''); }}>데이터 리셋</Btn>
+          
         </div>
       </div>
 
