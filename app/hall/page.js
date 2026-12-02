@@ -239,7 +239,6 @@ export default function HallPage() {
     return names.join('+');
   }
 
-  // ---- 테이블 추가/삭제 ----
   function addTable() {
     var name = newTable.replace(/^\s+|\s+$/g, '');
     if (!name) return;
@@ -262,7 +261,6 @@ export default function HallPage() {
     }, function (e) { return e.status === 409 ? '주문이 남아있는 테이블은 삭제할 수 없습니다.' : '삭제 실패'; });
   }
 
-  // ---- 메뉴 추가/수정/삭제 ----
   function startEditMenu(m) {
     setEditMenuId(m.id);
     setMenuName(m.name);
@@ -302,7 +300,6 @@ export default function HallPage() {
     }).catch(function () { alert('메뉴 삭제 실패'); });
   }
 
-  // ---- 테이블 선택 / 합석 ----
   function handleTableTap(t) {
     if (mergeMode) {
       var idx = indexOf(picked, t.id);
@@ -346,13 +343,12 @@ export default function HallPage() {
 
   function doUnmerge() {
     if (!active) return;
-    if (!window.confirm(groupLabel(active) + ' 합석을 해제할까요? (기존 주문은 ' + active.name + '번 테이블에 남습니다)')) return;
+    if (!window.confirm(groupLabel(active) + ' 합석을 해제할까요?')) return;
     run(function () {
       return api('/api/tables/unmerge', 'POST', { tableId: active.id });
     }, function () { return '합석 해제 실패'; });
   }
 
-  // ---- 분리 ----
   function openSplit() {
     if (activeId === null || itemsOf(activeId).length === 0) { alert('분리할 주문이 없습니다.'); return; }
     setSplitItems([]); setSplitTo(null); setSplitOpen(true);
@@ -375,7 +371,6 @@ export default function HallPage() {
     }, function () { return '분리 실패'; });
   }
 
-  // ---- 주문 ----
   function addToCart(m) {
     if (activeId === null) {
       alert('먼저 위 평면도에서 테이블을 선택하세요.');
@@ -411,281 +406,5 @@ export default function HallPage() {
     }, function () { return '주문 전송 실패'; });
   }
 
-  // ---- 결제 ----
   function settle(method) {
-    var t = tableById(activeId);
-    var list = itemsOf(activeId);
-    if (!t || !list.length) return;
-    var total = sumOf(list);
-    var title = groupLabel(t);
-    if (!window.confirm(title + ' ' + won(total) + ' ' + (method === 'card' ? '카드' : '현금') + ' 결제할까요?')) return;
-    run(function () {
-      return api('/api/tables/' + activeId + '/settle', 'POST', { method: method }).then(function () {
-        setCart([]); setActiveId(null);
-        alert('결제 완료! 매출 장부에 자동 기록되었습니다. (' + won(total) + ')');
-      });
-    }, function () { return '결제 실패'; });
-  }
-
-  // ---- 평면도 편집 / AI 자동 배치 ----
-  const startEdit = () => {
-    const init = {};
-    tables.forEach((t, i) => {
-      init[t.id] = t.x != null && t.y != null ? { x: t.x, y: t.y } : defaultPos(i);
-    });
-    setLayout(init);
-    setMergeMode(false); setPicked([]);
-    setEditing(true);
-  };
-
-  const cancelEdit = () => { setEditing(false); setLayout({}); };
-
-  const saveLayout = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const positions = Object.keys(layout).map((id) => ({ id: Number(id), x: layout[id].x, y: layout[id].y }));
-      await api('/api/tables/layout', 'POST', { positions });
-      await loadTables();
-      setEditing(false); setLayout({});
-    } catch (e) {
-      alert('배치 저장 실패');
-    }
-    setBusy(false);
-  };
-
-  const onPhoto = async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (!file || aiBusy) return;
-    if (!window.confirm('사진을 분석해 테이블 위치를 자동 배치합니다.\n사진에서 찾은 번호의 테이블은 위치가 덮어씌워지고, 없는 번호는 새로 추가됩니다. 계속할까요?')) return;
-    setAiBusy(true);
-    try {
-      const { url, base64 } = await photoToBase64(file);
-      const d = await api('/api/tables/analyze', 'POST', { image: base64, mime: 'image/jpeg' });
-      setBg(url);
-      await loadTables();
-      alert('테이블 ' + (d.detected ? d.detected.length : 0) + '개를 배치했습니다. 편집 모드에서 위치를 다듬을 수 있습니다.');
-    } catch (err) {
-      alert(err.status === 422 ? '사진에서 테이블을 찾지 못했습니다.' : 'AI 분석 실패 (GEMINI_API_KEY와 네트워크를 확인하세요)');
-    }
-    setAiBusy(false);
-  };
-
-  var rawActive = activeId === null ? null : tableById(activeId);
-  var active = rawActive ? masterOf(rawActive) : null;
-  var activeChildren = active ? childrenOf(active.id) : [];
-  var activeItems = active ? itemsOf(active.id) : [];
-  var cartTotal = sumOf(cart);
-
-  return (
-    <div className="page">
-      <div className="row between">
-        <h2 style={{ margin: '4px 0' }}>원조 손칼국수 홀관리 시스템</h2>
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <PortLink href="/kitchen" style={{ color: '#2563eb', marginRight: 16, textDecoration: 'none', fontWeight: '500' }}>주방 화면</PortLink>
-          <PortLink href="/ledger" style={{ color: '#2563eb', marginRight: 16, textDecoration: 'none', fontWeight: '500' }}>장부</PortLink>
-        </div>
-      </div>
-
-      <div className="row mt" style={{ alignItems: 'center' }}>
-        <input type="text" value={newTable} placeholder="테이블 이름 (예: 9)"
-          onChange={function (e) { setNewTable(e.target.value); }}
-          style={{ width: 160, marginRight: 8, marginBottom: 8 }} />
-        <Btn className="green mr" style={{ marginBottom: 8 }} onTap={addTable}>테이블 추가</Btn>
-        <Btn className={mergeMode ? 'red mr' : 'gray mr'} style={{ marginBottom: 8 }} onTap={toggleMergeMode}>
-          {mergeMode ? '합석 취소' : '합석 모드'}
-        </Btn>
-        {mergeMode ? <Btn className="green" style={{ marginBottom: 8 }} onTap={doMerge}>선택한 {picked.length}개 합석</Btn> : null}
-      </div>
-
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', marginTop: 12 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="card mt" style={{ marginRight: 0 }}>
-            <div className="row between" style={{ alignItems: 'center' }}>
-              <div className="muted">평면도{editing ? ' - 테이블을 끌어서 위치를 옮기세요 (빈 테이블 × 클릭 시 삭제)' : ''}</div>
-              <div>
-                {editing ? (
-                  <>
-                    <Btn className="green mr" onTap={saveLayout}>{busy ? '저장 중...' : '배치 저장'}</Btn>
-                    <Btn className="gray" onTap={cancelEdit}>취소</Btn>
-                  </>
-                ) : (
-                  <>
-                    <input ref={fileRef} type="file" accept="image/*" onChange={onPhoto} style={{ display: 'none' }} />
-                    <Btn className="green mr" onTap={() => { if (fileRef.current) fileRef.current.click(); }}>
-                      {aiBusy ? 'AI 분석 중...' : 'AI 사진으로 자동 배치'}
-                    </Btn>
-                    <Btn className="gray" onTap={startEdit}>평면도 편집</Btn>
-                  </>
-                )}
-              </div>
-            </div>
-            <FloorMap tables={tables} itemsOf={itemsOf} sumOf={sumOf} groupLabel={groupLabel} masterOf={masterOf}
-              editing={editing} layout={layout} setLayout={setLayout} bg={bg} onTap={handleTableTap}
-              onDelete={deleteTable} activeId={active ? active.id : null} picked={picked} mergeMode={mergeMode} />
-            {tables.length === 0 ? <p className="muted" style={{ marginBottom: 0 }}>테이블이 없습니다. 위에서 추가하세요.</p> : null}
-          </div>
-
-          {active ? (
-            <div className="card mt" style={{ marginRight: 0 }}>
-              <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <div className="big" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span>{groupLabel(active)} 테이블</span>
-                  {activeChildren.length > 0 ? (
-                    <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 999, background: '#eef2ff', color: '#4338ca', fontWeight: 600 }}>
-                      {activeChildren.length + 1}테이블 합석
-                    </span>
-                  ) : null}
-                </div>
-                <div>
-                  {activeChildren.length > 0 ? (
-                    <Btn className="red mr" onTap={doUnmerge}>합석 해제</Btn>
-                  ) : null}
-                  <Btn className="gray mr" onTap={openSplit}>분리</Btn>
-                  <Btn className="gray" onTap={function () { setActiveId(null); setCart([]); }}>닫기</Btn>
-                </div>
-              </div>
-
-              {cart.length > 0 ? (
-                <div className="mt" style={{ padding: 12, background: '#1e293b', borderRadius: 8 }}>
-                  <div className="muted" style={{ color: '#93c5fd', fontWeight: 600 }}>담은 메뉴 (전송 전)</div>
-                  {cart.map(function (c) {
-                    return (
-                      <div key={c.menuId} className="row between" style={{ padding: '6px 0', alignItems: 'center' }}>
-                        <span>{c.name}</span>
-                        <span>
-                          <Btn className="gray mr" onTap={function () { cartQty(c.menuId, -1); }}>-</Btn>
-                          <span style={{ marginRight: 8 }}>{c.qty}</span>
-                          <Btn className="gray mr" onTap={function () { cartQty(c.menuId, 1); }}>+</Btn>
-                          {won(c.price * c.qty)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <Btn className="green mt" style={{ width: '100%', marginTop: 8 }} onTap={sendOrder}>
-                    {busy ? '처리 중...' : '주문 전송 (' + won(cartTotal) + ') → 주방'}
-                  </Btn>
-                </div>
-              ) : (
-                <div className="muted mt" style={{ fontSize: 13 }}>오른쪽 전체 메뉴에서 담을 메뉴를 터치하세요.</div>
-              )}
-
-              <div className="mt muted">주문 내역</div>
-              {activeItems.length === 0 ? <div className="muted">주문 없음</div> : null}
-              {activeItems.map(function (it) {
-                return (
-                  <div key={it.id} className="row between" style={{ padding: '8px 0', borderBottom: '1px solid #374151', alignItems: 'center' }}>
-                    <span>{it.name} x{it.qty} <span className="muted" style={{ fontSize: 13 }}>{it.status === 'done' ? '(조리완료)' : '(조리중)'}</span></span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>{won(it.price * it.qty)}</span>
-                      <Btn className="red" style={{ padding: '4px 10px', fontSize: 13 }} onTap={function () { cancelOrderItem(it.id); }}>취소</Btn>
-                    </span>
-                  </div>
-                );
-              })}
-              <div className="row between mt">
-                <span className="big">합계</span>
-                <span className="big">{won(sumOf(activeItems))}</span>
-              </div>
-              {activeItems.length > 0 ? (
-                <div className="row mt">
-                  <Btn className="green mr" onTap={function () { settle('cash'); }}>현금 결제</Btn>
-                  <Btn className="green" onTap={function () { settle('card'); }}>카드 결제</Btn>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <p className="muted mt">{mergeMode ? '합석할 테이블을 2개 이상 터치하세요.' : '평면도에서 테이블을 터치하면 주문·결제할 수 있습니다.'}</p>
-          )}
-        </div>
-
-        {/* 오른쪽 영역: 고정 사이드 패널 (전체 메뉴 및 메뉴 등록·수정) */}
-        <div style={{ width: '380px', flexShrink: 0 }}>
-          <div className="card" style={{ marginRight: 0, position: 'sticky', top: 12 }}>
-            <div className="big" style={{ marginBottom: 8 }}>전체 메뉴</div>
-            <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-              {active ? groupLabel(active) + ' 테이블에 담을 메뉴를 터치하세요' : '평면도에서 테이블을 먼저 선택하세요'}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}>
-              {menus.map(function (m) {
-                var p = tap(function () { addToCart(m); });
-                var isEditingThis = editMenuId === m.id;
-                return (
-                  <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
-                    <button className="menu-btn" onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
-                      style={{
-                        flex: 1, minWidth: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                        padding: '10px 12px', boxSizing: 'border-box',
-                        border: isEditingThis ? '2px solid #2563eb' : undefined
-                      }}>
-                      <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>{m.name}</span>
-                      <span style={{ fontSize: 13, opacity: 0.9, flexShrink: 0 }}>{won(m.price)}</span>
-                    </button>
-                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, flexShrink: 0 }} onTap={function () { startEditMenu(m); }}>수정</Btn>
-                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, color: '#ef4444', flexShrink: 0 }} onTap={function () { deleteMenu(m); }}>삭제</Btn>
-                  </div>
-                );
-              })}
-              {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 아래에서 추가하세요.</p> : null}
-            </div>
-
-            <div className="mt" style={{ borderTop: '1px solid #374151', paddingTop: 12, marginTop: 12 }}>
-              <div className="muted" style={{ marginBottom: 6, fontWeight: editMenuId !== null ? 600 : undefined, color: editMenuId !== null ? '#2563eb' : undefined }}>
-                {editMenuId !== null ? '메뉴 수정' : '메뉴 등록'}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <input type="text" value={menuName} placeholder="메뉴명"
-                  onChange={function (e) { setMenuName(e.target.value); }}
-                  style={{ width: '100%', boxSizing: 'border-box' }} />
-                <input type="number" value={menuPrice} placeholder="가격"
-                  onChange={function (e) { setMenuPrice(e.target.value); }}
-                  style={{ width: '100%', boxSizing: 'border-box' }} />
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <Btn className="green" style={{ flex: 1 }} onTap={saveMenu}>
-                    {busy ? '처리 중...' : (editMenuId !== null ? '수정 완료' : '메뉴 추가')}
-                  </Btn>
-                  {editMenuId !== null ? (
-                    <Btn className="gray" style={{ padding: '0 16px' }} onTap={cancelEditMenu}>취소</Btn>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {splitOpen && active ? (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <div className="card" style={{ maxWidth: 480, margin: '40px auto', padding: 16 }}>
-            <div className="big">{groupLabel(active)} 분리</div>
-            <div className="mt muted">이동할 항목</div>
-            {activeItems.map(function (it) {
-              var on = indexOf(splitItems, it.id) > -1;
-              var p = tap(function () { toggleSplitItem(it.id); });
-              return (
-                <div key={it.id} onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
-                  style={{ padding: '10px 6px', borderBottom: '1px solid #374151', background: on ? '#1d4ed8' : 'transparent', cursor: 'pointer' }}>
-                  {on ? '☑ ' : '☐ '}{it.name} x{it.qty} ({won(it.price * it.qty)})
-                </div>
-              );
-            })}
-            <div className="mt muted">이동할 테이블</div>
-            <div className="row mt">
-              {tables.filter(function (t) { return t.id !== active.id && !t.merged_to; }).map(function (t) {
-                return (
-                  <Btn key={t.id} className={splitTo === t.id ? 'green mr' : 'gray mr'} style={{ marginBottom: 8 }}
-                    onTap={function () { setSplitTo(t.id); }}>{groupLabel(t)}</Btn>
-                );
-              })}
-            </div>
-            <div className="row mt">
-              <Btn className="green mr" onTap={doSplit}>분리 실행</Btn>
-              <Btn className="gray" onTap={function () { setSplitOpen(false); }}>취소</Btn>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
+    var
