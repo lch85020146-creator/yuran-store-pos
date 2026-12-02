@@ -6,11 +6,14 @@ export const dynamic = 'force-dynamic';
 let schemaReady = false;
 async function ensureSchema() {
   if (schemaReady) return;
+  // 필수 컬럼들이 없으면 자동으로 테이블에 추가하도록 안전장치 강화
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP');
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP');
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_amount NUMERIC DEFAULT 0');
+  await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS amount NUMERIC DEFAULT 0');
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS total NUMERIC DEFAULT 0');
   await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS price NUMERIC DEFAULT 0');
+  
   await query('ALTER TABLE expenses ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP');
   await query('ALTER TABLE expenses ADD COLUMN IF NOT EXISTS amount NUMERIC DEFAULT 0');
   schemaReady = true;
@@ -30,11 +33,11 @@ export async function GET(req) {
     dateFormat = 'IYYY-IW';
   }
 
-  // 어떤 컬럼명(total_amount, total, price)으로 저장되었든 찾아내서 합산
+  // 존재하는 어떤 금액 컬럼이든 찾아내어 에러 없이 합산
   const salesQuery = `
-    SELECT period_key, SUM(COALESCE(total_amount, total, price, 0)) as total_sales, COUNT(*) as order_count 
+    SELECT period_key, SUM(COALESCE(total_amount, amount, total, price, 0)) as total_sales, COUNT(*) as order_count 
     FROM (
-      SELECT total_amount, total, price, TO_CHAR(COALESCE(paid_at, created_at, CURRENT_TIMESTAMP), '${dateFormat}') as period_key 
+      SELECT total_amount, amount, total, price, TO_CHAR(COALESCE(paid_at, created_at, CURRENT_TIMESTAMP), '${dateFormat}') as period_key 
       FROM orders
     ) sub 
     GROUP BY period_key 
