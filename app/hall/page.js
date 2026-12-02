@@ -550,4 +550,103 @@ export default function HallPage() {
                       </div>
                     );
                   })}
-                  <Btn className="mt" style={{ width
+                  <Btn className="mt" style={{ width: '100%', marginTop: 8 }} onTap={sendOrder}>
+                    {busy ? '처리 중...' : '주문 전송 (' + won(cartTotal) + ') → 주방'}
+                  </Btn>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <p className="muted mt">{mergeMode ? '합석할 테이블을 2개 이상 터치하세요.' : '테이블을 터치하면 주문·결제할 수 있습니다.'}</p>
+          )}
+        </div>
+
+        {/* 오른쪽 영역: 고정 사이드 패널 (전체 메뉴 및 메뉴 등록·수정) */}
+        <div style={{ width: '380px', flexShrink: 0 }}>
+          <div className="card" style={{ marginRight: 0, position: 'sticky', top: 12 }}>
+            <div className="big" style={{ marginBottom: 8 }}>전체 메뉴</div>
+            <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
+              {active ? active.name + ' 테이블에 담을 메뉴를 터치하세요' : '테이블을 먼저 선택하세요'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}>
+              {menus.map(function (m) {
+                var p = tap(function () { addToCart(m); });
+                var isEditingThis = editMenuId === m.id;
+                return (
+                  <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
+                    <button className="menu-btn" onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
+                      style={{
+                        flex: 1, minWidth: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                        padding: '10px 12px', boxSizing: 'border-box',
+                        border: isEditingThis ? '2px solid #2563eb' : undefined
+                      }}>
+                      <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>{m.name}</span>
+                      <span style={{ fontSize: 13, opacity: 0.9, flexShrink: 0 }}>{won(m.price)}</span>
+                    </button>
+                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, flexShrink: 0 }} onTap={function () { startEditMenu(m); }}>수정</Btn>
+                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, color: '#ef4444', flexShrink: 0 }} onTap={function () { deleteMenu(m); }}>삭제</Btn>
+                  </div>
+                );
+              })}
+              {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 아래에서 추가하세요.</p> : null}
+            </div>
+
+            <div className="mt" style={{ borderTop: '1px solid #374151', paddingTop: 12, marginTop: 12 }}>
+              <div className="muted" style={{ marginBottom: 6, fontWeight: editMenuId !== null ? 600 : undefined, color: editMenuId !== null ? '#2563eb' : undefined }}>
+                {editMenuId !== null ? '메뉴 수정' : '메뉴 등록'}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <input type="text" value={menuName} placeholder="메뉴명"
+                  onChange={function (e) { setMenuName(e.target.value); }}
+                  style={{ width: '100%', boxSizing: 'border-box' }} />
+                <input type="number" value={menuPrice} placeholder="가격"
+                  onChange={function (e) { setMenuPrice(e.target.value); }}
+                  style={{ width: '100%', boxSizing: 'border-box' }} />
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Btn className="green" style={{ flex: 1 }} onTap={saveMenu}>
+                    {busy ? '처리 중...' : (editMenuId !== null ? '수정 완료' : '메뉴 추가')}
+                  </Btn>
+                  {editMenuId !== null ? (
+                    <Btn className="gray" style={{ padding: '0 16px' }} onTap={cancelEditMenu}>취소</Btn>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {splitOpen && active ? (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          <div className="card" style={{ maxWidth: 480, margin: '40px auto', padding: 16 }}>
+            <div className="big">{active.name} 분리</div>
+            <div className="mt muted">이동할 항목</div>
+            {activeItems.map(function (it) {
+              var on = indexOf(splitItems, it.id) > -1;
+              var p = tap(function () { toggleSplitItem(it.id); });
+              return (
+                <div key={it.id} onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
+                  style={{ padding: '10px 6px', borderBottom: '1px solid #374151', background: on ? '#1d4ed8' : 'transparent', cursor: 'pointer' }}>
+                  {on ? '☑ ' : '☐ '}{it.name} x{it.qty} ({won(it.price * it.qty)})
+                </div>
+              );
+            })}
+            <div className="mt muted">이동할 테이블</div>
+            <div className="row mt">
+              {tables.filter(function (t) { return t.id !== active.id; }).map(function (t) {
+                return (
+                  <Btn key={t.id} className={splitTo === t.id ? 'green mr' : 'gray mr'} style={{ marginBottom: 8 }}
+                    onTap={function () { setSplitTo(t.id); }}>{t.name}</Btn>
+                );
+              })}
+            </div>
+            <div className="row mt">
+              <Btn className="green mr" onTap={doSplit}>분리 실행</Btn>
+              <Btn className="gray" onTap={function () { setSplitOpen(false); }}>취소</Btn>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
