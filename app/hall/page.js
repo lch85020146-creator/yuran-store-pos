@@ -36,7 +36,6 @@ function indexOf(arr, v) {
   return -1;
 }
 
-
 // ---- 평면도 ----
 const defaultPos = (i) => ({ x: 12 + (i % 5) * 19, y: 16 + Math.floor(i / 5) * 24 });
 const clampPct = (n) => Math.max(0, Math.min(100, n));
@@ -125,35 +124,6 @@ export default function HallPage() {
   const [bg, setBg] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const fileRef = useRef(null);
-  var s15 = useState(false); var resetModalOpen = s15[0], setResetModalOpen = s15[1];
-  var s16 = useState(''); var resetInput = s16[0], setResetInput = s16[1];
-  var s17 = useState(false); var resetBusy = s17[0], setResetBusy = s17[1];
-  var s18 = useState(false); var modalOpen = s18[0], setModalOpen = s18[1];
-  var s19 = useState(null); var modalTableId = s19[0], setModalTableId = s19[1];
-
-  function handleReset() {
-    if (resetInput !== '리셋') {
-      alert("초기화하시려면 '리셋'이라고 정확히 입력해주세요.");
-      return;
-    }
-    if (resetBusy) return;
-    setResetBusy(true);
-    api('/api/reset', 'POST', { confirmText: '리셋' })
-      .then(function () {
-        alert('모든 데이터가 초기화되었습니다.');
-        setResetModalOpen(false);
-        setResetInput('');
-        setActiveId(null);
-        setCart([]);
-        return loadTables().then(loadMenus);
-      })
-      .catch(function (err) {
-        alert(err.message || '초기화 실패');
-      })
-      .then(function () {
-        setResetBusy(false);
-      });
-  }
 
   function loadTables() {
     return api('/api/tables').then(function (d) {
@@ -266,14 +236,7 @@ export default function HallPage() {
   }
 
   // ---- 테이블 선택 / 합석 ----
-  function openTableModal(t) {
-    setModalTableId(t.id);
-    setModalOpen(true);
-    setActiveId(t.id);
-    setCart([]);
-  }
-
-  function tapTable(t) {
+  function handleTableTap(t) {
     if (mergeMode) {
       var idx = indexOf(picked, t.id);
       if (idx > -1) {
@@ -287,7 +250,7 @@ export default function HallPage() {
     setCart([]);
   }
 
-  // ---- 개별 주문 항목 취소 / 테이블 비우기 ----
+  // ---- 개별 주문 항목 취소 ----
   function cancelOrderItem(itemId) {
     if (!window.confirm('이 메뉴를 취소하시겠습니까?')) return;
     run(function () {
@@ -295,17 +258,6 @@ export default function HallPage() {
         return loadTables();
       });
     }, function () { return '메뉴 취소 실패'; });
-  }
-
-  function clearTableCompletely(tId) {
-    var t = tableById(tId);
-    if (!window.confirm((t ? t.name : '해당') + ' 테이블의 모든 주문을 비우시겠습니까?')) return;
-    run(function () {
-      return api('/api/tables/' + tId + '/settle', 'POST', { method: 'clear' }).then(function () {
-        if (activeId === tId) { setActiveId(null); setCart([]); }
-        return loadTables();
-      });
-    }, function () { return '테이블 비우기 실패'; });
   }
 
   function toggleMergeMode() {
@@ -498,7 +450,7 @@ export default function HallPage() {
               </div>
             </div>
             <FloorMap tables={tables} itemsOf={itemsOf} sumOf={sumOf} editing={editing} layout={layout}
-              setLayout={setLayout} bg={bg} onTap={openTableModal} activeId={activeId} picked={picked} mergeMode={mergeMode} />
+              setLayout={setLayout} bg={bg} onTap={handleTableTap} activeId={activeId} picked={picked} mergeMode={mergeMode} />
             {!editing && !tables.some((t) => t.x != null && t.y != null)
               ? <p className="muted" style={{ marginBottom: 0 }}>배치된 테이블이 없습니다. 사진으로 자동 배치하거나 편집 모드에서 직접 배치하세요.</p> : null}
           </div>
@@ -509,7 +461,7 @@ export default function HallPage() {
               var occupied = list.length > 0;
               var isPicked = indexOf(picked, t.id) > -1;
               var isActive = !mergeMode && activeId === t.id;
-              var p = tap(function () { openTableModal(t); });
+              var p = tap(function () { handleTableTap(t); });
               var d = tap(function () { deleteTable(t); });
               var cls = 'tbl' + (occupied ? ' occ' : '') + (isPicked || isActive ? ' sel' : '');
               return (
@@ -543,9 +495,12 @@ export default function HallPage() {
               {activeItems.length === 0 ? <div className="muted">주문 없음</div> : null}
               {activeItems.map(function (it) {
                 return (
-                  <div key={it.id} className="row between" style={{ padding: '6px 0', borderBottom: '1px solid #374151' }}>
+                  <div key={it.id} className="row between" style={{ padding: '8px 0', borderBottom: '1px solid #374151', alignItems: 'center' }}>
                     <span>{it.name} x{it.qty} <span className="muted" style={{ fontSize: 13 }}>{it.status === 'done' ? '(조리완료)' : '(조리중)'}</span></span>
-                    <span>{won(it.price * it.qty)}</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span>{won(it.price * it.qty)}</span>
+                      <Btn className="red" style={{ padding: '4px 10px', fontSize: 13 }} onTap={function () { cancelOrderItem(it.id); }}>취소</Btn>
+                    </span>
                   </div>
                 );
               })}
@@ -595,182 +550,4 @@ export default function HallPage() {
                       </div>
                     );
                   })}
-                  <Btn className="mt" style={{ width: '100%', marginTop: 8 }} onTap={sendOrder}>
-                    {busy ? '처리 중...' : '주문 전송 (' + won(cartTotal) + ') → 주방'}
-                  </Btn>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <p className="muted mt">{mergeMode ? '합석할 테이블을 2개 이상 터치하세요.' : '테이블을 터치하면 주문·결제할 수 있습니다.'}</p>
-          )}
-        </div>
-
-        {/* 오른쪽 영역: 고정 사이드 패널 (전체 메뉴 및 메뉴 등록·수정) */}
-        <div style={{ width: '380px', flexShrink: 0 }}>
-          <div className="card" style={{ marginRight: 0, position: 'sticky', top: 12 }}>
-            <div className="big" style={{ marginBottom: 8 }}>전체 메뉴</div>
-            <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-              {active ? active.name + ' 테이블에 담을 메뉴를 터치하세요' : '테이블을 먼저 선택하세요'}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}>
-              {menus.map(function (m) {
-                var p = tap(function () { addToCart(m); });
-                var isEditingThis = editMenuId === m.id;
-                return (
-                  <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
-                    <button className="menu-btn" onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
-                      style={{
-                        flex: 1, minWidth: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                        padding: '10px 12px', boxSizing: 'border-box',
-                        border: isEditingThis ? '2px solid #2563eb' : undefined
-                      }}>
-                      <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>{m.name}</span>
-                      <span style={{ fontSize: 13, opacity: 0.9, flexShrink: 0 }}>{won(m.price)}</span>
-                    </button>
-                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, flexShrink: 0 }} onTap={function () { startEditMenu(m); }}>수정</Btn>
-                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, color: '#ef4444', flexShrink: 0 }} onTap={function () { deleteMenu(m); }}>삭제</Btn>
-                  </div>
-                );
-              })}
-              {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 아래에서 추가하세요.</p> : null}
-            </div>
-
-            <div className="mt" style={{ borderTop: '1px solid #374151', paddingTop: 12, marginTop: 12 }}>
-              <div className="muted" style={{ marginBottom: 6, fontWeight: editMenuId !== null ? 600 : undefined, color: editMenuId !== null ? '#2563eb' : undefined }}>
-                {editMenuId !== null ? '메뉴 수정' : '메뉴 등록'}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <input type="text" value={menuName} placeholder="메뉴명"
-                  onChange={function (e) { setMenuName(e.target.value); }}
-                  style={{ width: '100%', boxSizing: 'border-box' }} />
-                <input type="number" value={menuPrice} placeholder="가격"
-                  onChange={function (e) { setMenuPrice(e.target.value); }}
-                  style={{ width: '100%', boxSizing: 'border-box' }} />
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <Btn className="green" style={{ flex: 1 }} onTap={saveMenu}>
-                    {busy ? '처리 중...' : (editMenuId !== null ? '수정 완료' : '메뉴 추가')}
-                  </Btn>
-                  {editMenuId !== null ? (
-                    <Btn className="gray" style={{ padding: '0 16px' }} onTap={cancelEditMenu}>취소</Btn>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 테이블 관리 팝업 모달 */}
-      {modalOpen && modalTableId !== null ? (() => {
-        var mtObj = tableById(modalTableId);
-        var mItems = itemsOf(modalTableId);
-        var mTotal = sumOf(mItems);
-        return (
-          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div className="card" style={{ maxWidth: 480, width: '100%', background: '#ffffff', padding: 24, boxShadow: '0 10px 25px rgba(0,0,0,0.15)', maxHeight: '90vh', overflowY: 'auto' }}>
-              <div className="row between" style={{ alignItems: 'center', marginBottom: 12 }}>
-                <div className="big" style={{ fontSize: 20, color: '#1e293b' }}>{mtObj ? mtObj.name : '테이블'} 관리 팝업</div>
-                <Btn className="gray" style={{ padding: '6px 12px' }} onTap={() => setModalOpen(false)}>닫기</Btn>
-              </div>
-
-              <div className="muted" style={{ marginBottom: 6, fontWeight: 600 }}>현재 주문 내역</div>
-              {mItems.length === 0 ? <div className="muted" style={{ marginBottom: 12 }}>주문 내역이 없습니다.</div> : null}
-              {(() => {
-                var expandedRows = [];
-                mItems.forEach(function (it) {
-                  var q = parseInt(it.qty, 10) || 1;
-                  for (var qIdx = 0; qIdx < q; qIdx++) {
-                    expandedRows.push({
-                      id: it.id,
-                      uniqueKey: it.id + '-' + qIdx,
-                      name: it.name,
-                      price: it.price,
-                      qty: 1,
-                      status: it.status
-                    });
-                  }
-                });
-                return expandedRows.map(function (it) {
-                  return (
-                    <div key={it.uniqueKey} className="row between" style={{ padding: '8px 0', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
-                      <div>
-                        <span style={{ fontWeight: 500, color: '#1e293b' }}>{it.name}</span> x1
-                        <span className="muted" style={{ fontSize: 12, marginLeft: 6 }}>{it.status === 'done' ? '(조리완료)' : '(조리중)'}</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontWeight: 600, color: '#1e293b' }}>{won(it.price)}</span>
-                        <Btn className="red" style={{ padding: '4px 8px', fontSize: 12 }} onTap={() => cancelOrderItem(it.id)}>메뉴 취소</Btn>
-                      </div>
-                    </div>
-                  );
-                });
-              })()}
-
-              <div className="row between mt" style={{ padding: '12px 0', borderTop: '2px solid #e2e8f0', borderBottom: '2px solid #e2e8f0', marginBottom: 16 }}>
-                <span className="big" style={{ color: '#1e293b' }}>총 합계 금액</span>
-                <span className="big" style={{ color: '#2563eb', fontSize: 20 }}>{won(mTotal)}</span>
-              </div>
-
-              <div className="row between" style={{ gap: 8 }}>
-                <Btn className="gray" style={{ width: '100%', background: '#ef4444' }} onTap={() => clearTableCompletely(modalTableId)}>테이블 비우기(초기화)</Btn>
-              </div>
-            </div>
-          </div>
-        );
-      })() : null}
-
-      {splitOpen && active ? (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1000, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <div className="card" style={{ maxWidth: 480, margin: '40px auto', padding: 16 }}>
-            <div className="big">{active.name} 분리</div>
-            <div className="mt muted">이동할 항목</div>
-            {activeItems.map(function (it) {
-              var on = indexOf(splitItems, it.id) > -1;
-              var p = tap(function () { toggleSplitItem(it.id); });
-              return (
-                <div key={it.id} onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
-                  style={{ padding: '10px 6px', borderBottom: '1px solid #374151', background: on ? '#1d4ed8' : 'transparent', cursor: 'pointer' }}>
-                  {on ? '☑ ' : '☐ '}{it.name} x{it.qty} ({won(it.price * it.qty)})
-                </div>
-              );
-            })}
-            <div className="mt muted">이동할 테이블</div>
-            <div className="row mt">
-              {tables.filter(function (t) { return t.id !== active.id; }).map(function (t) {
-                return (
-                  <Btn key={t.id} className={splitTo === t.id ? 'green mr' : 'gray mr'} style={{ marginBottom: 8 }}
-                    onTap={function () { setSplitTo(t.id); }}>{t.name}</Btn>
-                );
-              })}
-            </div>
-            <div className="row mt">
-              <Btn className="green mr" onTap={doSplit}>분리 실행</Btn>
-              <Btn className="gray" onTap={function () { setSplitOpen(false); }}>취소</Btn>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {resetModalOpen ? (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div className="card" style={{ maxWidth: 400, width: '100%', background: '#ffffff', padding: 24, boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
-            <div className="big" style={{ color: '#dc2626', marginBottom: 12 }}>⚠️ 데이터 전체 초기화</div>
-            <p style={{ margin: '0 0 16px 0', fontSize: '15px', lineHeight: '1.5', color: '#1e293b' }}>
-              정말 초기화하시겠습니까?<br />
-              모든 테이블, 주문, 메뉴, 장부 기록이 삭제됩니다.<br />
-              초기화하시려면 아래 칸에 <strong style={{ color: '#dc2626' }}>'리셋'</strong>이라고 입력하세요.
-            </p>
-            <input type="text" value={resetInput} placeholder="'리셋' 입력"
-              onChange={(e) => setResetInput(e.target.value)}
-              style={{ width: '100%', marginBottom: 16, boxSizing: 'border-box' }} />
-            <div className="row between">
-              <Btn className="gray" style={{ flex: 1, marginRight: 8 }} onTap={() => setResetModalOpen(false)}>취소</Btn>
-              <Btn className="red" style={{ flex: 1, marginLeft: 8 }} onTap={handleReset}>{resetBusy ? '초기화 중...' : '데이터 리셋 실행'}</Btn>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
+                  <Btn className="mt" style={{ width
