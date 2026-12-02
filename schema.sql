@@ -1,0 +1,63 @@
+CREATE TABLE IF NOT EXISTS tables (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'empty' CHECK (status IN ('empty', 'occupied'))
+);
+
+CREATE TABLE IF NOT EXISTS menus (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  price INTEGER NOT NULL CHECK (price >= 0),
+  category TEXT NOT NULL DEFAULT '기타',
+  active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id SERIAL PRIMARY KEY,
+  table_id INTEGER NOT NULL REFERENCES tables(id),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid')),
+  total INTEGER NOT NULL DEFAULT 0,
+  payment_method TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  paid_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  menu_id INTEGER REFERENCES menus(id),
+  name TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id SERIAL PRIMARY KEY,
+  description TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount >= 0),
+  category TEXT NOT NULL DEFAULT '기타',
+  spent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_table_status ON orders(table_id, status);
+CREATE INDEX IF NOT EXISTS idx_items_status ON order_items(status);
+
+INSERT INTO tables (name) VALUES ('1'),('2'),('3'),('4'),('5'),('6'),('7'),('8')
+ON CONFLICT (name) DO NOTHING;
+
+ALTER TABLE tables ADD COLUMN IF NOT EXISTS x REAL;
+ALTER TABLE tables ADD COLUMN IF NOT EXISTS y REAL;
+
+ALTER TABLE tables ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE TABLE IF NOT EXISTS daily_closings (
+  id SERIAL PRIMARY KEY,
+  closed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  sales INTEGER NOT NULL DEFAULT 0,
+  expense INTEGER NOT NULL DEFAULT 0
+);
+
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS closed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS closed BOOLEAN NOT NULL DEFAULT FALSE;
