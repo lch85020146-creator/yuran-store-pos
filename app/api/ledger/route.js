@@ -25,13 +25,12 @@ export async function GET(req) {
     dateFormat = 'IYYY-IW';
   }
 
-  // 대소문자/상태값 차이로 조회 안 되는 문제를 막기 위해 LOWER() 처리 및 다양한 상태 허용
+  // 상태값(status) 제한을 없애고 모든 주문이 집계되도록 수정
   const salesQuery = `
     SELECT period_key, SUM(total_amount) as total_sales, COUNT(*) as order_count 
     FROM (
-      SELECT total_amount, TO_CHAR(COALESCE(paid_at, created_at), '${dateFormat}') as period_key 
-      FROM orders 
-      WHERE LOWER(status) IN ('paid', 'completed', 'complete', '결제완료')
+      SELECT total_amount, TO_CHAR(COALESCE(paid_at, created_at, NOW()), '${dateFormat}') as period_key 
+      FROM orders
     ) sub 
     GROUP BY period_key 
     ORDER BY period_key DESC
@@ -40,7 +39,7 @@ export async function GET(req) {
   const expensesQuery = `
     SELECT period_key, SUM(amount) as total_expenses 
     FROM (
-      SELECT amount, TO_CHAR(COALESCE(paid_at, date), '${dateFormat}') as period_key 
+      SELECT amount, TO_CHAR(COALESCE(paid_at, date, NOW()), '${dateFormat}') as period_key 
       FROM expenses
     ) sub 
     GROUP BY period_key 
