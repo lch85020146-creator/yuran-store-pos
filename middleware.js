@@ -35,12 +35,16 @@ export async function middleware(req) {
     return res;
   }
 
-  // 2차 장부·원가 PIN 인증
+  // 2차 장부·원가 PIN 인증 (/ledger-lock 제외)
   const needsLedgerPin =
-    pathname.startsWith('/ledger') ||
-    pathname.startsWith('/cost') ||
-    pathname.startsWith('/api/ledger') ||
-    pathname.startsWith('/api/expenses');
+    pathname === '/ledger' ||
+    pathname.startsWith('/ledger/') ||
+    pathname === '/cost' ||
+    pathname.startsWith('/cost/') ||
+    pathname === '/api/ledger' ||
+    pathname.startsWith('/api/ledger/') ||
+    pathname === '/api/expenses' ||
+    pathname.startsWith('/api/expenses/');
 
   if (needsLedgerPin) {
     const ledgerCookie = req.cookies.get(LEDGER_COOKIE_NAME);
