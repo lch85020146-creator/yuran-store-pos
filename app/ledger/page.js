@@ -54,11 +54,16 @@ export default function LedgerPage() {
   }, [period]);
 
   var salesMap = {};
+  var cashMap = {};
+  var cardMap = {};
   var labelOf = {};
   for (var i = 0; i < salesData.length; i++) {
     var sKey = salesData[i].sk || salesData[i].label;
     labelOf[sKey] = salesData[i].label;
-    salesMap[sKey] = (salesMap[sKey] || 0) + parseInt(salesData[i].total, 10);
+    var sTotal = parseInt(salesData[i].total, 10);
+    salesMap[sKey] = (salesMap[sKey] || 0) + sTotal;
+    if (salesData[i].method === 'cash') cashMap[sKey] = (cashMap[sKey] || 0) + sTotal;
+    else cardMap[sKey] = (cardMap[sKey] || 0) + sTotal;
   }
 
   var expMap = {};
@@ -80,8 +85,15 @@ export default function LedgerPage() {
   labels.sort();
 
   var totalSales = 0;
+  var totalCash = 0;
+  var totalCard = 0;
   var totalExpense = 0;
-  for (var m = 0; m < salesData.length; m++) totalSales += parseInt(salesData[m].total, 10);
+  for (var m = 0; m < salesData.length; m++) {
+    var mt = parseInt(salesData[m].total, 10);
+    totalSales += mt;
+    if (salesData[m].method === 'cash') totalCash += mt;
+    else totalCard += mt;
+  }
   for (var n = 0; n < expSummary.length; n++) totalExpense += parseInt(expSummary[n].total, 10);
   var netProfit = totalSales - totalExpense;
 
@@ -234,7 +246,15 @@ export default function LedgerPage() {
 
       <div className="row mt" style={{ flexWrap: 'wrap' }}>
         <div className="card" style={{ flex: 1, minWidth: 200, marginRight: 12, marginBottom: 12 }}>
-          <div className="muted">총 매출</div>
+          <div className="muted">현금 매출</div>
+          <div className="big" style={{ fontSize: 24, color: '#3b82f6', marginTop: 4 }}>{won(totalCash)}</div>
+        </div>
+        <div className="card" style={{ flex: 1, minWidth: 200, marginRight: 12, marginBottom: 12 }}>
+          <div className="muted">카드 매출</div>
+          <div className="big" style={{ fontSize: 24, color: '#3b82f6', marginTop: 4 }}>{won(totalCard)}</div>
+        </div>
+        <div className="card" style={{ flex: 1, minWidth: 200, marginRight: 12, marginBottom: 12 }}>
+          <div className="muted">총 매출 (현금+카드)</div>
           <div className="big" style={{ fontSize: 24, color: '#3b82f6', marginTop: 4 }}>{won(totalSales)}</div>
         </div>
         <div className="card" style={{ flex: 1, minWidth: 200, marginRight: 12, marginBottom: 12 }}>
@@ -291,10 +311,14 @@ export default function LedgerPage() {
               var sv = salesMap[lbl] || 0;
               var ev = expMap[lbl] || 0;
               var pv = sv - ev;
+              var cv = cashMap[lbl] || 0;
+              var dv = cardMap[lbl] || 0;
               return (
                 <div key={lbl} className="row between" style={{ padding: '10px 0', borderBottom: '1px solid #374151', flexWrap: 'wrap' }}>
                   <div style={{ fontSize: 18, fontWeight: 600, minWidth: 110 }}>{labelOf[lbl] || lbl}</div>
-                  <div style={{ color: '#3b82f6' }}>매출 {won(sv)}</div>
+                  <div style={{ color: '#3b82f6' }}>현금 {won(cv)}</div>
+                  <div style={{ color: '#3b82f6' }}>카드 {won(dv)}</div>
+                  <div style={{ color: '#3b82f6' }}>매출 합계 {won(sv)}</div>
                   <div style={{ color: '#ef4444' }}>지출 {won(ev)}</div>
                   <div style={{ color: pv >= 0 ? '#10b981' : '#ef4444', fontWeight: 600 }}>순이익 {won(pv)}</div>
                 </div>

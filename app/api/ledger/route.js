@@ -22,14 +22,15 @@ export async function GET(req) {
 
     if (period === 'year') {
       salesQuery = `
-        SELECT label, COALESCE(SUM(total), 0) AS total
+        SELECT label, method, COALESCE(SUM(total), 0) AS total
         FROM (
           SELECT
             TO_CHAR((COALESCE(paid_at, NOW()) AT TIME ZONE 'Asia/Seoul'), 'YYYY') || '년' AS label,
+            (CASE WHEN payment_method = 'cash' THEN 'cash' ELSE 'card' END) AS method,
             total
           FROM orders WHERE status = 'paid'
         ) sub
-        GROUP BY label
+        GROUP BY label, method
         ORDER BY label ASC
       `;
       expensesQuery = `
@@ -49,14 +50,16 @@ export async function GET(req) {
         SELECT
           LTRIM(SUBSTRING(sk, 6, 2), '0') || '월' AS label,
           sk,
+          method,
           COALESCE(SUM(total), 0) AS total
         FROM (
           SELECT
             TO_CHAR((COALESCE(paid_at, NOW()) AT TIME ZONE 'Asia/Seoul'), 'YYYY-MM') AS sk,
+            (CASE WHEN payment_method = 'cash' THEN 'cash' ELSE 'card' END) AS method,
             total
           FROM orders WHERE status = 'paid'
         ) sub
-        GROUP BY sk
+        GROUP BY sk, method
         ORDER BY sk ASC
       `;
       expensesQuery = `
@@ -80,15 +83,17 @@ export async function GET(req) {
         SELECT
           LTRIM(SUBSTRING(ym, 6, 2), '0') || '월 ' || wk || '주' AS label,
           ym || '-' || wk AS sk,
+          method,
           COALESCE(SUM(total), 0) AS total
         FROM (
           SELECT
             TO_CHAR((COALESCE(paid_at, NOW()) AT TIME ZONE 'Asia/Seoul'), 'YYYY-MM') AS ym,
             LEAST(CEIL(TO_CHAR((COALESCE(paid_at, NOW()) AT TIME ZONE 'Asia/Seoul'), 'DD')::numeric / 7), 4)::text AS wk,
+            (CASE WHEN payment_method = 'cash' THEN 'cash' ELSE 'card' END) AS method,
             total
           FROM orders WHERE status = 'paid'
         ) sub
-        GROUP BY ym, wk
+        GROUP BY ym, wk, method
         ORDER BY ym ASC, wk ASC
       `;
       expensesQuery = `
@@ -110,14 +115,15 @@ export async function GET(req) {
       `;
     } else {
       salesQuery = `
-        SELECT label, COALESCE(SUM(total), 0) AS total
+        SELECT label, method, COALESCE(SUM(total), 0) AS total
         FROM (
           SELECT
             TO_CHAR((COALESCE(paid_at, NOW()) AT TIME ZONE 'Asia/Seoul'), 'YYYY-MM-DD') AS label,
+            (CASE WHEN payment_method = 'cash' THEN 'cash' ELSE 'card' END) AS method,
             total
           FROM orders WHERE status = 'paid' AND closed = FALSE
         ) sub
-        GROUP BY label
+        GROUP BY label, method
         ORDER BY label ASC
       `;
       expensesQuery = `
