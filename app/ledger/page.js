@@ -21,6 +21,7 @@ export default function LedgerPage() {
   var ed = useState([]); var expSummary = ed[0], setExpSummary = ed[1];
   var ex = useState([]); var expenses = ex[0], setExpenses = ex[1];
   var sle = useState(false); var loadErr = sle[0], setLoadErr = sle[1];
+  var shist = useState([]); var dailyHistory = shist[0], setDailyHistory = shist[1];
   var sb = useState(false); var busy = sb[0], setBusy = sb[1];
 
   var sdesc = useState(''); var desc = sdesc[0], setDesc = sdesc[1];
@@ -46,11 +47,12 @@ export default function LedgerPage() {
         setSalesData(d.sales || []);
         setExpSummary(d.expensesSummary || []);
         setExpenses(d.expenses || []);
+        setDailyHistory(d.dailyHistory || []);
       });
   }
 
   useEffect(function () {
-    load().catch(function () { setSalesData([]); setExpSummary([]); setLoadErr(true); });
+    load().catch(function () { setSalesData([]); setExpSummary([]); setDailyHistory([]); setLoadErr(true); });
   }, [period]);
 
   var salesMap = {};
@@ -223,6 +225,16 @@ export default function LedgerPage() {
     if (ev > maxVal) maxVal = ev;
   }
 
+  var histMap = {};
+  var histDates = [];
+  for (var hi = 0; hi < dailyHistory.length; hi++) {
+    var hr = dailyHistory[hi];
+    if (!histMap[hr.label]) { histMap[hr.label] = { cash: 0, card: 0 }; histDates.push(hr.label); }
+    if (hr.method === 'cash') histMap[hr.label].cash += parseInt(hr.total, 10) || 0;
+    else histMap[hr.label].card += parseInt(hr.total, 10) || 0;
+  }
+  histDates.sort().reverse();
+
   return (
     <div className="page">
       <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -327,6 +339,29 @@ export default function LedgerPage() {
           </div>
         )}
       </div>
+
+      {period === 'day' ? (
+        <div className="card mt">
+          <div className="big">일별 매출 내역 (최근 7일)</div>
+          {histDates.length === 0 ? (
+            <div className="muted mt">데이터가 없습니다</div>
+          ) : (
+            <div className="mt">
+              {histDates.map(function (dt) {
+                var h = histMap[dt];
+                return (
+                  <div key={dt} className="row between" style={{ padding: '10px 0', borderBottom: '1px solid #374151', flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: 18, fontWeight: 600, minWidth: 110 }}>{dt}</div>
+                    <div style={{ color: '#3b82f6' }}>현금 {won(h.cash)}</div>
+                    <div style={{ color: '#3b82f6' }}>카드 {won(h.card)}</div>
+                    <div style={{ color: '#3b82f6' }}>매출 합계 {won(h.cash + h.card)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <div className="card mt">
         <div className="row between">

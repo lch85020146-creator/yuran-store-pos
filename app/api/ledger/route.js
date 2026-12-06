@@ -3,6 +3,8 @@ import { query } from '../../../lib/db';
 
 export var dynamic = 'force-dynamic';
 
+var DAILY_HISTORY_DAYS = 7;
+
 var schemaReady = false;
 async function ensureSchema() {
   if (schemaReady) return;
@@ -148,10 +150,30 @@ export async function GET(req) {
       ' ORDER BY spent_at DESC LIMIT 100'
     );
 
+    var dailyHistory = [];
+    if (period === 'day') {
+      dailyHistory = await query(
+        `SELECT label, method, COALESCE(SUM(total), 0) AS total
+         FROM (
+           SELECT
+             TO_CHAR((COALESCE(paid_at, NOW()) AT TIME ZONE 'Asia/Seoul'), 'YYYY-MM-DD') AS label,
+             (CASE WHEN payment_method = 'cash' THEN 'cash' ELSE 'card' END) AS method,
+             total
+           FROM orders
+           WHERE status = 'paid'
+             AND (COALESCE(paid_at, NOW()) AT TIME ZONE 'Asia/Seoul')::date >= (NOW() AT TIME ZONE 'Asia/Seoul')::date - ($1::int - 1)
+         ) sub
+         GROUP BY label, method
+         ORDER BY label DESC`,
+        [DAILY_HISTORY_DAYS]
+      );
+    }
+
     return NextResponse.json({
       sales: salesRes,
       expensesSummary: expensesRes,
-      expenses: rawExpenses
+      expenses: rawExpenses,
+      dailyHistory: dailyHistory
     });
   } catch (err) {
     console.error('Ledger GET error:', err);
