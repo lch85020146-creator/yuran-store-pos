@@ -280,7 +280,7 @@ export default function LedgerPage() {
       </div>
 
       <div className="card mt">
-        <div className="big">매출 vs 지출 비교 그래프</div>
+        <div className="big">{period === 'day' ? '일간 매출 VS 지출 그래프' : '매출 vs 지출 비교 그래프'}</div>
         {labels.length === 0 ? (
           <div className="muted mt">데이터가 없습니다</div>
         ) : (
@@ -314,7 +314,7 @@ export default function LedgerPage() {
       </div>
 
       <div className="card mt">
-        <div className="big">기간별 손익</div>
+        <div className="big">{period === 'day' ? '일간 손익' : '기간별 손익'}</div>
         {labels.length === 0 ? (
           <div className="muted mt">데이터가 없습니다</div>
         ) : (
