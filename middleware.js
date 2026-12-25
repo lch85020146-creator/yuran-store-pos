@@ -66,6 +66,7 @@ export const config = {
   matcher: [
     '/hall/:path*',
     '/kitchen/:path*',
+    '/menu/:path*',
     '/ledger/:path*',
     '/ledger-lock/:path*',
     '/cost/:path*',

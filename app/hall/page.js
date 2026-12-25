@@ -138,9 +138,6 @@ export default function HallPage() {
   var s6 = useState(false); var mergeMode = s6[0], setMergeMode = s6[1];
   var s7 = useState([]); var picked = s7[0], setPicked = s7[1];
   var s8 = useState(''); var newTable = s8[0], setNewTable = s8[1];
-  var s9 = useState(''); var menuName = s9[0], setMenuName = s9[1];
-  var s10 = useState(''); var menuPrice = s10[0], setMenuPrice = s10[1];
-  var s20 = useState(null); var editMenuId = s20[0], setEditMenuId = s20[1];
   var s11 = useState(false); var busy = s11[0], setBusy = s11[1];
   var s12 = useState(false); var splitOpen = s12[0], setSplitOpen = s12[1];
   var s13 = useState([]); var splitItems = s13[0], setSplitItems = s13[1];
@@ -246,57 +243,6 @@ export default function HallPage() {
         if (activeId === t.id) { setActiveId(null); setCart([]); }
       });
     }, function (e) { return e.status === 409 ? '주문이 남아있는 테이블은 삭제할 수 없습니다.' : '삭제 실패'; });
-  }
-
-  // ---- 메뉴 추가/수정/삭제 ----
-  function startEditMenu(m) {
-    setEditMenuId(m.id);
-    setMenuName(m.name);
-    setMenuPrice(String(m.price));
-  }
-
-  function cancelEditMenu() {
-    setEditMenuId(null);
-    setMenuName('');
-    setMenuPrice('');
-  }
-
-  function saveMenu() {
-    var name = menuName.replace(/^\s+|\s+$/g, '');
-    var price = parseInt(menuPrice, 10);
-    if (!name || !isFinite(price) || price < 0) return;
-    if (busy) return;
-    setBusy(true);
-    var isEdit = editMenuId !== null;
-    var req = isEdit
-      ? api('/api/menus', 'PUT', { id: editMenuId, name: name, price: price })
-      : api('/api/menus', 'POST', { name: name, price: price });
-    req.then(function () {
-      setEditMenuId(null);
-      setMenuName('');
-      setMenuPrice('');
-      return loadMenus();
-    }).catch(function () { alert(isEdit ? '메뉴 수정 실패' : '메뉴 추가 실패'); })
-      .then(function () { setBusy(false); });
-  }
-
-  function moveMenu(idx, dir) {
-    var to = idx + dir;
-    if (to < 0 || to >= menus.length || busy) return;
-    var next = menus.slice();
-    var tmp = next[idx]; next[idx] = next[to]; next[to] = tmp;
-    setMenus(next);
-    api('/api/menus', 'PUT', { order: next.map(function (x) { return x.id; }) })
-      .then(function () { return loadMenus(); })
-      .catch(function () { alert('순서 변경 실패'); loadMenus(); });
-  }
-
-  function deleteMenu(m) {
-    if (!window.confirm(m.name + ' 메뉴를 삭제할까요?')) return;
-    api('/api/menus?id=' + m.id, 'DELETE').then(function () {
-      if (editMenuId === m.id) cancelEditMenu();
-      return loadMenus();
-    }).catch(function () { alert('메뉴 삭제 실패'); });
   }
 
   // ---- 테이블 선택 / 합석 ----
@@ -477,6 +423,7 @@ export default function HallPage() {
         <h2 style={{ margin: '4px 0' }}>원조 손칼국수 홀관리 시스템</h2>
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <PortLink href="/kitchen" style={{ color: '#2563eb', marginRight: 16, textDecoration: 'none', fontWeight: '500' }}>주방 화면</PortLink>
+          <PortLink href="/menu" style={{ color: '#2563eb', marginRight: 16, textDecoration: 'none', fontWeight: '500' }}>메뉴 관리</PortLink>
           <PortLink href="/ledger" style={{ color: '#2563eb', marginRight: 16, textDecoration: 'none', fontWeight: '500' }}>장부</PortLink>
         </div>
       </div>
@@ -570,19 +517,16 @@ export default function HallPage() {
               <div className="row mt">
                 {menus.map(function (m) {
                   var p = tap(function () { addToCart(m); });
-                  var d = tap(function () { deleteMenu(m); });
                   return (
                     <div key={m.id} style={{ position: 'relative', display: 'inline-block' }}>
                       <button className="menu-btn" onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
                         style={{ paddingRight: 30 }}>
                         {m.name}<br /><span style={{ fontSize: 13 }}>{won(m.price)}</span>
                       </button>
-                      <span onTouchEnd={d.onTouchEnd} onMouseUp={d.onMouseUp}
-                        style={{ position: 'absolute', top: 2, right: 14, padding: '2px 6px', color: '#9ca3af', fontSize: 14, cursor: 'pointer' }}>×</span>
                     </div>
                   );
                 })}
-                {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 아래에서 추가하세요.</p> : null}
+                {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 메뉴 관리에서 추가하세요.</p> : null}
               </div>
 
               {cart.length > 0 ? (
@@ -620,50 +564,20 @@ export default function HallPage() {
               {active ? groupLabel(active) + ' 테이블에 담을 메뉴를 터치하세요' : '테이블을 먼저 선택하세요'}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}>
-              {menus.map(function (m, mi) {
+              {menus.map(function (m) {
                 var p = tap(function () { addToCart(m); });
-                var isEditingThis = editMenuId === m.id;
                 return (
-                  <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
-                    <button className="menu-btn" onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
-                      style={{
-                        flex: 1, minWidth: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                        padding: '10px 12px', boxSizing: 'border-box',
-                        border: isEditingThis ? '2px solid #2563eb' : undefined
-                      }}>
-                      <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>{m.name}</span>
-                      <span style={{ fontSize: 13, opacity: 0.9, flexShrink: 0 }}>{won(m.price)}</span>
-                    </button>
-                    <Btn className="gray" style={{ padding: '8px 8px', fontSize: 13, flexShrink: 0, opacity: mi === 0 ? 0.3 : 1 }} onTap={function () { moveMenu(mi, -1); }}>▲</Btn>
-                    <Btn className="gray" style={{ padding: '8px 8px', fontSize: 13, flexShrink: 0, opacity: mi === menus.length - 1 ? 0.3 : 1 }} onTap={function () { moveMenu(mi, 1); }}>▼</Btn>
-                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, flexShrink: 0 }} onTap={function () { startEditMenu(m); }}>수정</Btn>
-                    <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, color: '#ef4444', flexShrink: 0 }} onTap={function () { deleteMenu(m); }}>삭제</Btn>
-                  </div>
+                  <button key={m.id} className="menu-btn" onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
+                    style={{
+                      width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      padding: '10px 12px', boxSizing: 'border-box'
+                    }}>
+                    <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>{m.name}</span>
+                    <span style={{ fontSize: 13, opacity: 0.9, flexShrink: 0 }}>{won(m.price)}</span>
+                  </button>
                 );
               })}
-              {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 아래에서 추가하세요.</p> : null}
-            </div>
-
-            <div className="mt" style={{ borderTop: '1px solid #374151', paddingTop: 12, marginTop: 12 }}>
-              <div className="muted" style={{ marginBottom: 6, fontWeight: editMenuId !== null ? 600 : undefined, color: editMenuId !== null ? '#2563eb' : undefined }}>
-                {editMenuId !== null ? '메뉴 수정' : '메뉴 등록'}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <input type="text" value={menuName} placeholder="메뉴명"
-                  onChange={function (e) { setMenuName(e.target.value); }}
-                  style={{ width: '100%', boxSizing: 'border-box' }} />
-                <input type="number" value={menuPrice} placeholder="가격"
-                  onChange={function (e) { setMenuPrice(e.target.value); }}
-                  style={{ width: '100%', boxSizing: 'border-box' }} />
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <Btn className="green" style={{ flex: 1 }} onTap={saveMenu}>
-                    {busy ? '처리 중...' : (editMenuId !== null ? '수정 완료' : '메뉴 추가')}
-                  </Btn>
-                  {editMenuId !== null ? (
-                    <Btn className="gray" style={{ padding: '0 16px' }} onTap={cancelEditMenu}>취소</Btn>
-                  ) : null}
-                </div>
-              </div>
+              {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 메뉴 관리에서 추가하세요.</p> : null}
             </div>
           </div>
         </div>
