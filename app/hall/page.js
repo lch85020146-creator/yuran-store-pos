@@ -555,32 +555,6 @@ export default function HallPage() {
             <p className="muted mt">{mergeMode ? '합석할 테이블을 2개 이상 터치하세요.' : '테이블을 터치하면 주문·결제할 수 있습니다.'}</p>
           )}
         </div>
-
-        {/* 오른쪽 영역: 고정 사이드 패널 (전체 메뉴 및 메뉴 등록·수정) */}
-        <div style={{ width: '380px', flexShrink: 0 }}>
-          <div className="card" style={{ marginRight: 0, position: 'sticky', top: 12 }}>
-            <div className="big" style={{ marginBottom: 8 }}>전체 메뉴</div>
-            <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-              {active ? groupLabel(active) + ' 테이블에 담을 메뉴를 터치하세요' : '테이블을 먼저 선택하세요'}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}>
-              {menus.map(function (m) {
-                var p = tap(function () { addToCart(m); });
-                return (
-                  <button key={m.id} className="menu-btn" onTouchEnd={p.onTouchEnd} onMouseUp={p.onMouseUp}
-                    style={{
-                      width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                      padding: '10px 12px', boxSizing: 'border-box'
-                    }}>
-                    <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>{m.name}</span>
-                    <span style={{ fontSize: 13, opacity: 0.9, flexShrink: 0 }}>{won(m.price)}</span>
-                  </button>
-                );
-              })}
-              {menus.length === 0 ? <p className="muted">메뉴가 없습니다. 메뉴 관리에서 추가하세요.</p> : null}
-            </div>
-          </div>
-        </div>
       </div>
 
       {splitOpen && active ? (
