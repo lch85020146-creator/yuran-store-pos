@@ -280,6 +280,17 @@ export default function HallPage() {
       .then(function () { setBusy(false); });
   }
 
+  function moveMenu(idx, dir) {
+    var to = idx + dir;
+    if (to < 0 || to >= menus.length || busy) return;
+    var next = menus.slice();
+    var tmp = next[idx]; next[idx] = next[to]; next[to] = tmp;
+    setMenus(next);
+    api('/api/menus', 'PUT', { order: next.map(function (x) { return x.id; }) })
+      .then(function () { return loadMenus(); })
+      .catch(function () { alert('순서 변경 실패'); loadMenus(); });
+  }
+
   function deleteMenu(m) {
     if (!window.confirm(m.name + ' 메뉴를 삭제할까요?')) return;
     api('/api/menus?id=' + m.id, 'DELETE').then(function () {
@@ -609,7 +620,7 @@ export default function HallPage() {
               {active ? groupLabel(active) + ' 테이블에 담을 메뉴를 터치하세요' : '테이블을 먼저 선택하세요'}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 280px)', overflowY: 'auto', paddingRight: 4 }}>
-              {menus.map(function (m) {
+              {menus.map(function (m, mi) {
                 var p = tap(function () { addToCart(m); });
                 var isEditingThis = editMenuId === m.id;
                 return (
@@ -623,6 +634,8 @@ export default function HallPage() {
                       <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>{m.name}</span>
                       <span style={{ fontSize: 13, opacity: 0.9, flexShrink: 0 }}>{won(m.price)}</span>
                     </button>
+                    <Btn className="gray" style={{ padding: '8px 8px', fontSize: 13, flexShrink: 0, opacity: mi === 0 ? 0.3 : 1 }} onTap={function () { moveMenu(mi, -1); }}>▲</Btn>
+                    <Btn className="gray" style={{ padding: '8px 8px', fontSize: 13, flexShrink: 0, opacity: mi === menus.length - 1 ? 0.3 : 1 }} onTap={function () { moveMenu(mi, 1); }}>▼</Btn>
                     <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, flexShrink: 0 }} onTap={function () { startEditMenu(m); }}>수정</Btn>
                     <Btn className="gray" style={{ padding: '8px 10px', fontSize: 13, color: '#ef4444', flexShrink: 0 }} onTap={function () { deleteMenu(m); }}>삭제</Btn>
                   </div>

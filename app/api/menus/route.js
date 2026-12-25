@@ -3,8 +3,16 @@ import { query } from '../../../lib/db';
 
 export var dynamic = 'force-dynamic';
 
+var orderReady = false;
+async function ensureOrderColumn() {
+  if (orderReady) return;
+  await query('ALTER TABLE menus ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0');
+  orderReady = true;
+}
+
 export async function GET() {
-  var rows = await query('SELECT id, name, price, category FROM menus WHERE active = TRUE ORDER BY category, id');
+  await ensureOrderColumn();
+  var rows = await query('SELECT id, name, price, category FROM menus WHERE active = TRUE ORDER BY category, sort_order, id');
   return NextResponse.json({ menus: rows });
 }
 
@@ -22,6 +30,23 @@ export async function POST(req) {
 
 export async function PUT(req) {
   var b = await req.json();
+
+  // 순서 변경: { order: [id, id, ...] } 순서대로 sort_order 재부여
+  if (Array.isArray(b.order)) {
+    var ids = [];
+    for (var oi = 0; oi < b.order.length; oi++) {
+      var oid = parseInt(b.order[oi], 10);
+      if (!oid) return NextResponse.json({ error: 'bad request' }, { status: 400 });
+      ids.push(oid);
+    }
+    await ensureOrderColumn();
+    await query(
+      'UPDATE menus SET sort_order = v.ord FROM unnest($1::int[]) WITH ORDINALITY AS v(id, ord) WHERE menus.id = v.id',
+      [ids]
+    );
+    return NextResponse.json({ ok: true });
+  }
+
   var id = parseInt(b.id, 10);
   var name = typeof b.name === 'string' ? b.name.trim() : '';
   var price = parseInt(b.price, 10);
